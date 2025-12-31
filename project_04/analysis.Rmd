@@ -1,0 +1,343 @@
+---
+title: "Exploring the Relationship Between Income and Commuting Patterns in U.S. Metros: Evidence from the 2022 American Community Survey"
+author: "Samuel Acosta-Pabley"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 2
+---
+
+\newpage
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+
+
+library(dplyr)
+library(knitr)
+library(readr)
+acs22 <- read_csv("data/ACS_Metro_Stats_2022_R1.csv")
+par(mfrow = c(1,1))
+options(scipen = 999, digits = 4)
+```
+
+## Introduction
+
+Urban economics theory suggests that daily commuting patterns are closely tied to household income. In particular, households with higher incomes are believed to have different commuting times and patterns compared to households with lower incomes. To evaluate the significance of this relationship, we use data from the 2022 American Community Survey (ACS) compiled by the U.S. Census Bureau.
+
+The dataset, `ACS_Metro_Stats_2022_R1.csv`, contains information on over 500 Census-designated Metropolitan Statistical Areas. For each metro, we examine the median household income along with a set of economic and commuting-related predictors, including:
+
+* Population
+* Mean travel time to work
+* Unemployment rate
+* Poverty rate
+* Education attainment (percent with a bachelor’s degree or higher)
+* A mix of commuting variables (percent driving alone, carpooling, or working from home), as well as percent with health insurance coverage
+
+The goal of this report is to: (1) Provide descriptive statistics and graphical summaries of key variables, (2) divide metros into large (population > 500,000) and small (population $\le$ 500,000) groups, and compare median income and commuting times across them, (3) fit a multiple linear regression (MLR) model for large metros to study how income depends on commuting time and other predictors, (4) conduct regression diagnostics to assess model assumptions and identify any issues, (5) repeat the MLR analysis and diagnostics for small metros, and (6) compare the results between large and small metros, focusing on the role of commuting time in predicting household income.
+
+It is important to note that this dataset includes only metropolitan areas, so findings may not generalize to non-metropolitan regions. Even so, the ACS provides a valuable source of data to test the theory that commuting behavior and income are related.
+
+\newpage
+
+## 1 Summary Statistics
+
+In this section we describe six key variables from the ACS dataset: median household income, population, mean travel time to work, unemployment rate, poverty rate, and educational attainment (percent with a bachelor’s degree or higher). Summary statistics, histograms, and boxplots are shown to highlight center, spread, skewness, and potential outliers.
+
+### 1.1 Numerical Summaries
+
+The table below reports the mean, median, standard deviation, minimum, and maximum for each variable.
+
+```{r}
+
+desc_stats <- data.frame(
+  Variable = c("Income ($)", "Population", "Commute Time (min)",
+               "Unemployment (%)", "Poverty (%)", "BA+ (%)"),
+  Mean     = c(mean(acs22$y), mean(acs22$x1), mean(acs22$x2),
+               mean(acs22$x3), mean(acs22$x8), mean(acs22$x9)),
+  Median   = c(median(acs22$y), median(acs22$x1), median(acs22$x2),
+               median(acs22$x3), median(acs22$x8), median(acs22$x9)),
+  SD       = c(sd(acs22$y), sd(acs22$x1), sd(acs22$x2),
+               sd(acs22$x3), sd(acs22$x8), sd(acs22$x9)),
+  Min      = c(min(acs22$y), min(acs22$x1), min(acs22$x2),
+               min(acs22$x3), min(acs22$x8), min(acs22$x9)),
+  Max      = c(max(acs22$y), max(acs22$x1), max(acs22$x2),
+               max(acs22$x3), max(acs22$x8), max(acs22$x9))
+)
+desc_stats
+```
+
+### 1.2 Graphical Summaries
+To visualize the data, we provide histograms and boxplots for each of the six variables.
+
+```{r}
+par(mfrow = c(2,3))
+
+hist(acs22$y,
+     main = "Income",
+     xlab = "Median Household Income ($)",
+     ylab = "Frequency",
+     col = "2")
+hist(acs22$x1,
+     breaks = 40,
+     main = "Population",
+     xlab = "Population",
+     ylab = "Frequency",
+     col = "3")
+hist(acs22$x2,
+     main = "Commute Time",
+     xlab = "Mean Travel Time to Work (mins)",
+     ylab = "Frequency",
+     col = "4")
+hist(acs22$x3,
+     main = "Unemployment",
+     xlab = "Unemployment Rate (%)",
+     ylab = "Frequency",
+     col = "5")
+hist(acs22$x8,
+     main = "Poverty",
+     xlab = "Poverty Rate (%)",
+     ylab = "Frequency",
+     col = "6")
+hist(acs22$x9,
+     main = "Education (BA+)",
+     xlab = "Bachelor’s+ (%)",
+     ylab = "Frequency",
+     col = "7")
+
+par(mfrow = c(2,3))
+
+boxplot(acs22$y,
+        main = "Income",
+        ylab = "Median Household Income ($)",
+        col = "2")
+boxplot(acs22$x1,
+        main = "Population",
+        ylab = "Population",
+        col = "3")
+boxplot(acs22$x2,
+        main = "Commute Time",
+        ylab = "Mean Travel Time to Work (mins)",
+        col = "4")
+boxplot(acs22$x3,
+        main = "Unemployment",
+        ylab = "Unemployment Rate (%)",
+        col = "5")
+boxplot(acs22$x8,
+        main = "Poverty",
+        ylab = "Poverty Rate (%)",
+        col = "6")
+boxplot(acs22$x9,
+        main = "Education (BA+)",
+        ylab = "Bachelor’s+ (%)",
+        col = "7")
+```
+
+### 1.3 Interpretation
+
+* **Income (\$)**: The distribution of household income is slightly right-skewed. Most metros fall between about \$58k–\$75k, with a few high-income outliers.
+
+* **Population**: There is an extremely right-skewed distribution. Most metros are relatively small (<500,000), while a handful of very large cities dominate the upper tail.
+
+* **Commute Time (min)**: The distribution of mean travel time is roughly symmetric, centered around 24 minutes.
+
+* **Unemployment (%)**: The unemployment distribution is roughly symmetric with several outliers on the upper tail, where some metros exceed 8%.
+
+* **Poverty (%)**: The poverty rate is also roughly symmetric, with multiple high outliers above 20%.
+
+* **Education (BA+ %)**: Educational attainment is slightly right-skewed, centered around 30%, with metros ranging from ~12% to over 60%.
+
+Taken together, these summaries highlight potential relationships among the predictors and set the stage for deeper comparisons in the following sections.
+
+\newpage
+
+## 2 Comparison of Small vs. Large Metropolitan Areas
+
+In this section, we divide the metropolitan areas into two groups: Small ($\le$ 500,000 population) and Large (>500,000 population). We then compare median household income and mean travel time to work across the two groups using numerical and graphical summaries, and test the significance of those differences with two-sample t-tests.
+
+Below is a table displaying the count of small and large metro areas (with 0 being small and 1 being large).
+```{r}
+acs22$MetroSize <- ifelse(acs22$x1 > 500000, 1, 0)
+table(acs22$MetroSize)
+
+acs22_large <- subset(acs22, MetroSize==1)
+acs22_small <- subset(acs22, MetroSize==0)
+```
+
+### 2.1 Numerical Comparison
+We report group means, medians, standard deviations, minimums, and maximums for each variable below.
+
+```{r}
+comp_stats <- data.frame(
+  Variable = c("Income (Small)", "Income (Large)", "Commute Time (Small)",
+               "Commute Time (Large)"),
+  Mean     = c(mean(acs22_small$y), mean(acs22_large$y), mean(acs22_small$x2), mean(acs22_large$x2)),
+  Median   = c(median(acs22_small$y), median(acs22_large$y), median(acs22_small$x2), median(acs22_large$x2)),
+  SD       = c(sd(acs22_small$y), sd(acs22_large$y), sd(acs22_small$x2), sd(acs22_large$x2)),
+  Min      = c(min(acs22_small$y), min(acs22_large$y), min(acs22_small$x2), min(acs22_large$x2)),
+  Max      = c(max(acs22_small$y), max(acs22_large$y), max(acs22_small$x2), max(acs22_large$x2))
+)
+comp_stats
+```
+
+### 2.2 Graphical Comparison
+The boxplots highlight the differences in distribution between small and large metros. 
+
+```{r}
+par(mfrow = c(1,2))
+boxplot(acs22$y ~ acs22$MetroSize,
+        names = c("Small", "Large"),
+        main = "Income",
+        xlab = "Small vs. Large Metros",
+        ylab = "Median Household Income ($)",
+        col = c("red2", "gold"))
+boxplot(acs22$x2 ~ acs22$MetroSize,
+        names = c("Small", "Large"),
+        main = "Commute Time",
+        xlab = "Small vs. Large Metros",
+        ylab = "Mean Travel Time to Work (mins)",
+        col = c("red2", "gold"))
+```
+
+### 2.3 Statistical Tests
+We use two-sample t-tests assuming unequal variances with 5% significance to test if the differences we observe between large and small metros are statistically significant. The null hypothesis assumes the true differences in means between large and small metros across the variables income and commuting time is equal to 0. The alternative hypothesis states that these differences are not equal to 0.
+
+```{r}
+t.test(acs22$y ~ acs22$MetroSize)
+t.test(acs22$x2 ~ acs22$MetroSize)
+```
+
+### 2.4 Interpretation
+
+#### Income
+The results provide strong evidence against the null hypothesis with p < 0.001. The 95% confidence interval for the difference in mean incomes ranges from –17,400 to –10,684, indicating that large metros have, on average, between about \$10,700 and \$17,400 higher median household incomes than small metros.
+
+#### Commuting Time
+The same test was performed for mean commuting time. The null hypothesis was also rejected with p < 0.001. The 95% confidence interval for the difference in means spans from –3.40 to –1.95, suggesting that residents of large metros commute between about 2 and 3.5 minutes longer on average than those in small metros.
+
+Taken together, these results show that both household income and commuting time are significantly higher in large metropolitan areas.
+
+\newpage
+
+## 3 Multiple Linear Regression with Large Metros
+
+In this section, we focus on large metropolitan areas (population > 500,000) and fit a multiple linear regression model to study how median household income depends on commuting time and the other economic predictors. This allows us to evaluate whether commuting time remains a significant predictor once other predictors are controlled for.
+
+### 3.1 Model Fit
+
+Below is the summary of the MLR model. The predictors of median household income are:
+
+- x1: population
+- x2: mean travel time to work (in minutes)
+- x3: unemployment rate
+- x4: percent of commuters -- drove alone
+- x5: percent of commuters -- carpooled
+- x6: percent of commuters -- worked from home
+- x7: percent of population with health insurance coverage
+- x8: poverty rate
+- x9: percent of population with bachelor's degree or higher
+
+```{r}
+m.acs22_large <- lm(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9,
+                    data=acs22_large)
+summary(m.acs22_large)
+```
+
+### 3.2 Interpretation
+
+The regression model for large metros explains roughly 80.1% of the variation in household income ($R^2=0.801$). After controlling for population, unemployment, poverty, education, and other commuting variables, the coefficient for mean travel time was estimated at 380.93 with a p-value of 0.263. Because this exceeds the 0.05 significance level, we fail to reject the null hypothesis that commuting time has no effect on income. We conclude that there is not significant evidence that mean travel time to work is a significant predictor of median household income once the other predictors have been accounted for. The F-test reports a p-value of near 0 indicating that the model as a whole is significant. 
+
+Several predictors were found to be statistically significant, including unemployment rate, percent of commuters who carpooled, poverty rate, and the percent of the population with a bachelor's degree or higher. These variables have the strongest association with household income in large metro areas. The correlation matrix below suggests that multicollinearity may be present among the predictors. This could explain why commute time loses significance when combined with the other predictors. 
+
+```{r}
+cor(acs22_large[,3:11])
+```
+
+### 3.3 Conclusion
+
+Overall, the evidence suggests that while commuting time is not a significant factor in income differences across large metros, other socioeconomic factors such as poverty, education, and unemployment play a much stronger role. These findings highlight that the relationship between commuting and income may be masked by correlations with other predictors.
+
+\newpage
+
+## 4 Regression Diagnostics for Large Metros
+
+In this section, we evaluate whether the multiple linear regression model for large metropolitan areas satisfies the standard regression assumptions. The four primary assumptions considered are linearity, normality of residuals, constant variance, and the absence of influential points. We see this through the plots below. 
+
+### 4.1 Diagnostic Plots
+
+```{r}
+par(mfrow = c(2,2))
+plot(m.acs22_large)
+```
+
+### 4.2 Interpretation
+
+The residuals vs. fitted plot shows no strong pattern, suggesting that the linearity assumption is reasonably met. The normal Q-Q plot shows residuals are approximately normally distributed with mild deviation at the tails, satisfying the normality assumption. The scale-location plot shows the residuals are spread evenly with no apparent pattern, indicating that the constant variance assumption is met. Finally, the residuals vs. leverage plot shows 2 influential points at the border or beyond Cook's distance, suggesting that those metros could be disproportionately influencing the regression results.
+
+### 4.3 Potential Remedies
+
+The presence of influential points poses a potential issue. One remedy is to check the dataset for possible entry errors. If the observations are valid, we can re-fit the model with and without them to evaluate the sensitivity of the results. If the model changes substantially, it is important to report this and consider whether those metros represent unique cases that should be modeled separately. If the results remain relatively similar, the points can be kept while noting their influence.
+
+\newpage
+
+## 5 Multiple Linear Regression with Small Metros
+
+We now turn to smaller metro areas (population $\le 500,000$) and fit the same multiple linear regression model with median household income as the response. This allows us to examine whether the relationships observed in larger metros also hold for smaller regions.
+
+### 5.1 Model Fit
+
+```{r}
+m.acs22_small <- lm(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9,
+                    data=acs22_small)
+summary(m.acs22_small)
+```
+
+### 5.2 Interpretation
+
+The regression model for small metros explains approximately 64.6% of the variation in household income ($R^2= 0.646$). After controlling for population, unemployment, poverty, education, and commuting variables, the estimated coefficient for mean travel time was 646.48 with a p-value < 0.001. Because this is below the 0.05 significance level, we reject the null hypothesis that commuting time has no effect on income. Thus, for small metros, we find evidence that mean travel time to work is a meaningful predictor of household income once the other variables are considered. The overall F-test again indicates that the model is highly significant.
+
+In contrast to the large-metro model, the most influential predictors here include population, mean travel time to work, poverty rate, and the percent of the population with a bachelor's degree or higher. These results suggest that the predictors of household income differ between smaller and larger metropolitan areas. Unlike in the large-metro model, where commuting time was not significant, the small-metro results show stronger evidence of a link between commute time and income. A possible explanation for this is that in small metros, commute time more directly reflects access to higher-paying jobs, whereas in large metros those effects are masked by the greater complexity that comes with a larger city.
+
+\newpage 
+
+## 6 Regression Diagnostics for Small Metros
+
+We now evaluate whether the multiple linear regression model for small metropolitan areas satisfies the standard regression assumptions. We determine this by examining the plots below. 
+
+### 6.1 Diagnostic Plots
+
+```{r}
+par(mfrow = c(2,2))
+plot(m.acs22_small)
+```
+
+### 6.2 Interpretation
+
+The residuals vs. fitted plot shows no strong pattern, suggesting that the linearity assumption is reasonably met. The normal Q-Q plot shows residuals are approximately normally distributed with mild deviation at the upper tail, satisfying the normality assumption. The scale-location plot shows the residuals are spread evenly with no apparent pattern, indicating that the constant variance assumption is met. Finally, the residuals vs. leverage plot shows no influential points beyond Cook's distance, indicating that no observations are unduly influencing the regression model. Together, these results suggest that all standard regression assumptions have been met, and the small-metro model is valid.
+
+\newpage
+
+
+## 7 Comparison of Regression Models for Small and Large Metros
+
+In Section 2 we compared mean income and commuting differences between large and small metros. Here, we directly compare the multiple regression models for the two groups to assess how the predictors of household income differ by metropolitan size, with emphasis on mean travel time.
+
+### 7.1 Results
+
+The large-metro model explained more variation in income ($R^2 = 0.801$) than the small-metro model ($R^2 = 0.646$). In large metros, commuting time was not a statistically significant predictor (p = 0.263), while in small metros it was highly significant (p < 0.001) with a positive coefficient of 646.48. Other strong predictors included:
+
+* Large metros: unemployment, carpooling, poverty, education.
+
+* Small metros: population, commute time, poverty, education.
+
+### 7.2 Interpretation
+
+Together, these results show that commuting time plays a stronger role in predicting household income in small metros than in large metros. In large cities, its effect appears to be absorbed by other correlated socioeconomic factors, whereas in smaller cities, commute time may more directly capture access to higher-paying jobs. At the same time, poverty and education consistently remain strong predictors across both groups, showing their central role in influencing income regardless of metro size.
+
+\newpage
+
+## Overall Conclusion
+
+This analysis used data from the 2022 American Community Survey to examine the relationship between commuting time and household income across over 500 U.S. metropolitan areas. Descriptive statistics showed that large metros tend to have higher incomes and longer commute times than small metros. Regression analysis revealed that in large metros, commuting time was not a significant predictor of income once other socioeconomic variables were controlled for, whereas in small metros it was positive and highly significant. Poverty and educational attainment consistently emerged as strong predictors across both groups.
+
+Overall, the findings suggest that the effect of commuting time on income depends on metropolitan size. In smaller metros, commuting time appears to more directly reflect access to higher-paying jobs, while in larger metros its impact is masked by the greater complexity that comes with bigger cities. These results reveal that the relationship between commuting and income is fundamentally shaped by the size of the city.

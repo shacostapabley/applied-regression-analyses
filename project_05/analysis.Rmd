@@ -1,0 +1,187 @@
+---
+title: "Predicting Team Win Rates from Performance Rankings in College Football"
+author: "Samuel Acosta-Pabley"
+output: 
+  pdf_document:
+    toc: true
+    toc_depth: 3
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+
+library(readxl)
+library(car)
+library(boot)
+
+cfb23 <- read_excel("data/cfb23.xlsx")
+names(cfb23) <- make.names(names(cfb23)) 
+
+```
+
+\newpage
+
+## 1 Introduction
+
+In this report, we analyze the 2023–2024 College Football team statistics data to determine whether team performance rankings can predict the **winning rate** (ratio of wins to total games played). We fit multiple linear regression models, assess multicollinearity, and perform variable selection using AIC and BIC criteria, followed by 10-fold cross-validation to estimate prediction error of the final selected model.
+
+First, we define the variable `win_rate` as shown below.
+```{r, echo=TRUE}
+cfb23$win_rate <- cfb23$Win / cfb23$Games
+```
+
+## 2 Full Multiple Linear Regression Model
+
+We begin by fitting the full multiple linear regression model, which includes all available predictor variables, including `Off Rank`, `Def Rank`, `First Down Rank`, `4th Down Rank`, `Kickoff Return Rank`, `Penalty Rank`, `Sack Rank`, `Turnover Rank`, `Passing Off Rank`, `Pass Def Rank`, `Rushing Def Rank`, and `Rushing Off Rank`. This model provides a baseline for assessing how well the performance rankings explain variation in team win rate and serves as the starting point for later variable selection and refinement.
+
+### 2.1 Model Fit
+
+```{r, echo=TRUE}
+m.cfb <- lm(win_rate ~ Off.Rank + Def.Rank 
+            + First.Down.Rank + X4th.Down.Rank
+            + Kickoff.Return.Rank + Penalty.Rank
+            + Sack.Rank + Turnover.Rank
+            + Passing.Off.Rank + Pass.Def.Rank 
+            + Rushing.Def.Rank + Rushing.Off.Rank, data = cfb23)
+summary(m.cfb)
+```
+
+### 2.2 Interpretation
+
+The full multiple linear regression model for team win rate is statistically significant overall (F = 42.42, p < 0.001). The model has an Adjusted $R^2$ of 0.7939, meaning approximately 79% of the variation in win rate is explained by the 12 performance metrics.
+
+Several predictors were statistically significant at the 5% level: `Off Rank`, `Def Rank`, `First Down Rank`, `4th Down Rank`, `Kickoff Return Rank`, `Penalty Rank`, and `Turnover Rank`. Almost all of these rankings have negative coefficients, indicating that teams with better (lower) ranks in these categories tend to have higher win rates. The remaining variables -- including `Passing Off Rank`, `Pass Def Rank`, `Rushing Def Rank`, and `Rushing Off Rank` -- were not significant, suggesting they contribute little additional explanatory power once other performance measures are included.
+
+Overall, the model provides a strong fit to the data and aligns with expectations that offensive and defensive efficiency, penalties, and turnovers are key drivers of team success.
+
+## 3 Multicollinearity
+
+Before refining the model, it is important to check for multicollinearity, which occurs when predictors are highly correlated with each other. High multicollinearity can inflate standard errors and make it difficult to assess the individual importance of predictors.
+
+```{r, echo=TRUE}
+vif(m.cfb)
+```
+
+Variance inflation factors of at least 10 suggest there is multicollinearity in the model. Since several predictors display this behavior, this suggests that there is some redundancy among them. The next step is to choose the best predictors for the model and remove all redundant ones.
+
+## 4 Backward Elimination with AIC
+
+Next, we perform backward elimination using AIC to find a simpler model. This approach starts with the full model (12 predictors) and iteratively removes predictors that contribute least to the model until the AIC no longer decreases.
+
+### 4.1 Model Fit
+```{r, include=FALSE}
+backAIC <- step(m.cfb, direction = "backward", data = cfb23)
+```
+```{r, echo=TRUE}
+summary(backAIC)
+```
+
+### 4.2 Interpretation
+
+The backward elimination procedure based on AIC retained nine predictors: `Off Rank`, `Def Rank`, `First Down Rank`, `4th Down Rank`, `Kickoff Return Rank`, `Penalty Rank`, `Sack Rank`, `Turnover Rank`, and `Rushing Def Rank`. This model has an AIC of -605.90.
+
+The resulting model is statistically significant overall (F = 56.76, p < 0.001), with an Adjusted $R^2$ of 0.7955, indicating that approximately 80% of the variation in team win rate is explained by these predictors.
+
+All remaining predictors are statistically significant at the 5% level, and their coefficients are mostly negative, reflecting that lower (better) rankings in these categories are associated with higher win rates.
+
+Overall, the AIC model maintains strong explanatory power while simplifying the model by removing non-significant predictors, providing a good balance between fit and simplicity.
+
+## 5 Backward Elimination with BIC
+
+We also apply backward elimination using BIC. Like AIC, this method removes variables step-by-step but applies a stronger penalty for model complexity, often yielding simpler models.
+
+### 5.1 Model Fit
+```{r, include=FALSE}
+n = dim(cfb23)[1]
+backBIC <- step(m.cfb, direction = "backward", data = cfb23, k=log(n))
+```
+```{r, echo=TRUE}
+summary(backBIC)
+```
+
+### 5.2 Interpretation
+
+The backward elimination procedure based on BIC selected a slightly more parsimonious model with eight predictors: `Off Rank`, `Def Rank`, `First Down Rank`, `4th Down Rank`, `Kickoff Return Rank`, `Penalty Rank`, `Turnover Rank`, and `Rushing Def Rank`. This model has a BIC of -577.55.
+
+This model remains highly significant overall (F = 61.65, p < 0.001) and achieves an Adjusted $R^2$ of 0.79, meaning it explains approximately 79% of the variation in team win rate while using one fewer predictor than the AIC model.
+
+All retained predictors are statistically significant at the 5% level, and their coefficients are primarily negative, showing that teams with better (lower) rankings in offensive, defensive, turnover, and penalty categories tend to have higher win rates.
+
+Overall, the BIC model provides a simpler version of the AIC model with only a minor loss in explanatory power, making it a strong candidate for the final recommended model.
+
+## 6 Forward Selection with BIC
+
+To compare selection strategies, we use forward selection with BIC, which begins with no predictors (intercept-only model) and adds variables one at a time based on which addition yields the largest improvement (lowest BIC).
+
+### 6.1 Model Fit
+```{r, include=FALSE}
+m.null <- lm(win_rate~1, data=cfb23)
+forwardBIC <- step(m.null, scope = list(lower = ~1, upper = ~Off.Rank + Def.Rank 
+                                       + First.Down.Rank + X4th.Down.Rank
+                                       + Kickoff.Return.Rank + Penalty.Rank 
+                                       + Sack.Rank + Turnover.Rank
+                                       + Passing.Off.Rank + Pass.Def.Rank 
+                                       + Rushing.Def.Rank +Rushing.Off.Rank), 
+                   direction = "forward", data = cfb23, k=log(n))
+```
+```{r, echo=TRUE}
+summary(forwardBIC)
+```
+
+### 6.2 Interpretation
+
+The forward selection procedure based on BIC produced a compact model with six predictors: `Turnover Rank`, `Off Rank`, `Def Rank`, `First Down Rank`, `Sack Rank`, and `4th Down Rank`. This model has a BIC of -577.42.
+
+This model is statistically significant overall (F = 75.96, p < 0.001) and achieves an Adjusted $R^2$ of 0.777, indicating that approximately 78% of the variation in team win rate is explained by these predictors.
+
+All included variables are statistically significant (p < 0.05), and most have negative coefficients, showing that teams with better (lower) rankings in offensive, defensive, turnover, and sack performance tend to have higher win rates.
+
+Compared to the backward AIC and BIC models, the forward BIC model is simpler while only losing a small amount of explanatory power, making it an appealing option if model simplicity is the priority. 
+
+## 7 Model Selection
+
+The final recommended model is the backward selection model based on AIC. Although AIC and BIC values cannot be directly compared, this model achieved the highest Adjusted $R^2$ (0.7955) among the three, indicating it explains the greatest proportion of variation in team win rate.
+
+It also retains a manageable number of predictors (9) and provides strong overall model performance, making it the most suitable choice for the final analysis.
+
+## 8 10-fold Cross Validation
+
+To assess the predictive performance of the final model, we perform 10-fold cross-validation. This method divides the data into ten roughly equal parts (folds), fits the model on nine folds, and tests it on the remaining one.
+
+The process repeats ten times so that each observation is used once for testing. The resulting average mean squared prediction error (MSE) provides estimate of performance, and multiplying MSE by the sample size yields the Prediction Error Sum of Squares (PRESS), a measure of total predictive error.
+
+```{r, echo=TRUE}
+m.backAIC <- glm(win_rate ~ Off.Rank + Def.Rank + First.Down.Rank + X4th.Down.Rank
+                 + Kickoff.Return.Rank + Penalty.Rank + Sack.Rank + Turnover.Rank
+                 + Rushing.Def.Rank, data = cfb23)
+set.seed(528)
+cv.backAIC<-cv.glm(cfb23, m.backAIC, K=10)
+mse <- cv.backAIC$delta[1] #MSE
+mse
+press <- mse * n
+press
+```
+
+### 8.1 Interpretation
+
+The 10-fold cross-validation of the backward AIC model produced a Mean Squared Prediction Error of 0.00987, corresponding to a Prediction Error Sum of Squares (PRESS) of approximately 1.283. This value represents the total squared prediction error across all observations, providing a measure of the model’s predictive accuracy.
+
+Because the value is small relative to the overall scale of the data, it suggests that the model generalizes well and has strong predictive performance when used on data outside of the sample.
+
+## 9 Conclusion
+
+This analysis demonstrates that team performance rankings are strong predictors of college football win rates. After fitting and comparing several models, the backward elimination model using AIC was selected as the final model because it achieved the highest adjusted $R^2$ (0.7955) while maintaining reasonable simplicity.
+
+The significant predictors -- particularly `Off Rank`, `Def Rank`, `First Down Rank`, and `Turnover Rank` -- indicate that teams with stronger overall performance on both offense and defense, consistent progress in maintaining possession, and fewer mistakes that lose the ball tend to achieve higher win rates.
+
+The model’s cross-validation results (PRESS = 1.283) indicate good predictive accuracy and suggest that the model generalizes well to unseen data.
+
+Overall, this regression analysis provides a reliable framework for understanding how performance metrics relate to team outcomes in college football.
+
+
+
+
+
+
+
+

@@ -1,0 +1,299 @@
+---
+title: 'Predicting Postseason Qualification in Division I Basketball'
+author: "Samuel Acosta-Pabley"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 3
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(readr)
+library(pROC)
+
+cbb <- read_csv("data/cbb24.csv")
+
+cbb_post <- subset(cbb, POSTSEASON == 1) # Subset for all teams in postseason
+cbb_non <- subset(cbb, POSTSEASON == 0) # Subset for all teams not in postseason
+
+```
+
+\newpage
+
+## Introduction
+
+This report analyzes the 2024 Division I college basketball team statistics dataset to investigate which team performance metrics are associated with making the postseason. The dataset includes efficiency, shooting, rebounding, turnover, tempo, and overall team profile variables for 362 teams, along with an indicator of whether each team participated in the postseason.
+
+The goals of this analysis are to:
+
+1. Compare selected performance metrics between postseason and non postseason teams using descriptive statistics and graphical displays.
+2. Fit a logistic regression model to predict the probability of making the postseason using team level variables.
+3. Use backward elimination to select a parsimonious model and interpret the significant predictors.
+4. Evaluate the importance of Wins Above Bubble (WAB) within the final model.
+5. Assess the classification performance of the final model using a 0.5 probability cutoff and compute the misclassification error rate.
+6. Examine the predictive power of the model using the ROC curve and the area under the curve (AUC).
+
+Together, these steps provide a framework for understanding how offensive and defensive efficiency, shooting percentages, tempo, and overall team profile strength contribute to postseason success in Division I college basketball.
+
+## 1 Summary Statistics and Comparison of Postseason vs. Non-Postseason Teams
+
+In this section, we compare key performance metrics between teams that qualified for the postseason (POSTSEASON = 1) and those that did not (POSTSEASON = 0). The variables examined are:
+
+- ADJOE: Adjusted Offensive Efficiency  
+- ADJDE: Adjusted Defensive Efficiency  
+- 2P_O: Two Point Shooting Percentage  
+- 3P_O: Three Point Shooting Percentage  
+- WAB: Wins Above Bubble  
+
+These variables capture offensive strength, defensive efficiency, scoring ability from two and three point range, and overall team quality relative to the NCAA tournament bubble.
+
+### 1.1 Numerical Summary
+
+The following tables report summary statistics for the five variables among postseason and non postseason teams, including the mean, median, standard deviation, minimum, and maximum.
+
+**Postseason Teams**
+
+```{r, echo=FALSE}
+stats_cbb_post <- data.frame(
+  Variable = c("ADJOE", "ADJDE", "2P_O",
+               "3P_O", "WAB"),
+  Mean     = c(mean(cbb_post$ADJOE), mean(cbb_post$ADJDE), mean(cbb_post$`2P_O`),
+               mean(cbb_post$`3P_O`), mean(cbb_post$WAB)),
+  Median   = c(median(cbb_post$ADJOE), median(cbb_post$ADJDE), median(cbb_post$`2P_O`),
+               median(cbb_post$`3P_O`), median(cbb_post$WAB)),
+  SD       = c(sd(cbb_post$ADJOE), sd(cbb_post$ADJDE), sd(cbb_post$`2P_O`),
+               sd(cbb_post$`3P_O`), sd(cbb_post$WAB)),
+  Min      = c(min(cbb_post$ADJOE), min(cbb_post$ADJDE), min(cbb_post$`2P_O`),
+               min(cbb_post$`3P_O`), min(cbb_post$WAB)),
+  Max      = c(max(cbb_post$ADJOE), max(cbb_post$ADJDE), max(cbb_post$`2P_O`),
+               max(cbb_post$`3P_O`), max(cbb_post$WAB))
+)
+stats_cbb_post
+```
+
+**Non-Postseason Teams**
+
+```{r, echo=FALSE}
+stats_cbb_non <- data.frame(
+  Variable = c("ADJOE", "ADJDE", "2P_O",
+               "3P_O", "WAB"),
+  Mean     = c(mean(cbb_non$ADJOE), mean(cbb_non$ADJDE), mean(cbb_non$`2P_O`),
+               mean(cbb_non$`3P_O`), mean(cbb_non$WAB)),
+  Median   = c(median(cbb_non$ADJOE), median(cbb_non$ADJDE), median(cbb_non$`2P_O`),
+               median(cbb_non$`3P_O`), median(cbb_non$WAB)),
+  SD       = c(sd(cbb_non$ADJOE), sd(cbb_non$ADJDE), sd(cbb_non$`2P_O`),
+               sd(cbb_non$`3P_O`), sd(cbb_non$WAB)),
+  Min      = c(min(cbb_non$ADJOE), min(cbb_non$ADJDE), min(cbb_non$`2P_O`),
+               min(cbb_non$`3P_O`), min(cbb_non$WAB)),
+  Max      = c(max(cbb_non$ADJOE), max(cbb_non$ADJDE), max(cbb_non$`2P_O`),
+               max(cbb_non$`3P_O`), max(cbb_non$WAB))
+)
+stats_cbb_non
+```
+
+### 1.2 Graphical Summary
+
+To visualize the distributions of the five variables across the two groups, histograms and boxplots were generated. The histograms compare the distribution of each variable between postseason and non postseason teams, while the boxplots highlight differences in center, spread, and potential outliers.
+
+
+Below are the histograms comparing ADJOE, ADJDE, 2P_O, 3P_O, and WAB for postseason (red) and non postseason teams (blue).
+
+```{r, fig.width=10, fig.height=12, echo=FALSE}
+vars <- c("ADJOE", "ADJDE", "2P_O", "3P_O", "WAB")
+
+# Histograms for postseason and non-postseason
+par(mfrow = c(5, 2)) # Make 1 x 2 plotting window for postseasons vs non-postseasons comparison of histograms
+for (v in vars) {
+  hist(cbb_post[[v]], main = paste(v, "(Postseason)"),
+       xlab = v, col = "red3")
+  
+  hist(cbb_non[[v]], main = paste(v, "(No Postseason)"),
+       xlab = v, col = "blue3")
+} # Loop through variables and plot histogram of each one
+```
+
+
+\newpage Below are the boxplots of ADJOE, ADJDE, 2P_O, 3P_O, and WAB by postseason status.
+
+```{r, fig.width=10, fig.height=12, echo=FALSE}
+par(mfrow = c(3,2))
+
+# Same thing for comparative boxplots
+for (v in vars) {
+  boxplot(cbb[[v]] ~ cbb$POSTSEASON,
+          names = c("No PS", "PS"),
+          main = paste(v, "by Postseason"),
+          xlab = "Postseason", ylab = v,
+          col = c("blue3", "red3"))
+}
+
+par(mfrow = c(1,1)) # Return plotting window to normal
+```
+
+### 1.3 Interpretation
+
+The numerical summaries and plots together show clear differences between postseason and non postseason teams. Postseason teams have substantially higher offensive efficiency (ADJOE) and lower defensive efficiency (ADJDE), indicating they both score more points per 100 possessions and allow fewer points than non postseason teams on average. The distributions for 2P_O and 3P_O are shifted upward for postseason teams, suggesting that successful teams tend to shoot more efficiently from both two and three point range.
+
+The largest separation appears in WAB. Postseason teams cluster around positive WAB values, while non postseason teams have strongly negative WAB values centered near -10. This reflects that postseason teams generally perform above the bubble line, whereas non postseason teams fall well below it.
+
+Overall, these descriptive results provide strong evidence that higher offensive efficiency, better defensive performance, more efficient shooting, and stronger season performance relative to the bubble are all associated with qualifying for the postseason. In the next section, we formally model the probability of making the postseason using logistic regression.
+
+## 2 Logistic Regression Model
+
+In this section, we fit a logistic regression model to predict whether a team makes the postseason (POSTSEASON = 1) using all available team performance variables, excluding TEAM, CONF, W, and G. The full logistic regression model includes the following predictors:
+
+- ADJOE, ADJDE  
+- BARTHAG  
+- EFG_O, EFG_D  
+- TOR, TORD  
+- ORB, DRB  
+- FTR, FTRD  
+- 2P_O, 2P_D  
+- 3P_O, 3P_D  
+- ADJ_T  
+- WAB  
+
+Together, these variables capture offensive and defensive quality, shooting efficiency from two and three point range, ball security, rebounding performance, pacing, and overall team strength.
+
+### 2.1 Model Fit
+
+Below is the summary output of the fitted logistic regression model.
+
+```{r, echo=FALSE}
+cbb.m <- glm(POSTSEASON ~ ADJOE+ADJDE+BARTHAG+EFG_O+EFG_D
+          +TOR+TORD+ORB+DRB+FTR+FTRD+`2P_O`+`2P_D`
+          +`3P_O`+`3P_D`+ADJ_T+WAB, family = binomial, data = cbb)
+summary(cbb.m)
+```
+
+### 2.2 Interpretation
+
+The logistic regression coefficients estimate the effect of each predictor on the log-odds of reaching the postseason. Positive coefficients indicate that higher values of the variable are associated with increased chances of postseason qualification, while negative coefficients indicate reduced chances.
+
+Several predictors show statistically significant effects at the 5 percent level:
+
+ADJDE (p = 0.003): A one-unit increase in adjusted defensive efficiency (worse defense) decreases the log-odds of reaching the postseason. This shows that allowing more points per 100 possessions lowers a team’s postseason chances.
+
+BARTHAG (p < 0.001): BARTHAG has a negative effect. Higher BARTHAG values indicate a lower chance of beating an average Division I team, which is counterintuitive. We explore this later in the analysis.
+
+TOR (p = 0.038): Higher turnover percentage allowed (i.e., committing more turnovers) reduces the likelihood of postseason qualification.
+
+ORB (p = 0.003): Higher offensive rebounding percentages increase the chances of reaching the postseason. Strong offensive rebounding improves possession efficiency by creating second-chance scoring opportunities.
+
+WAB (p < 0.001): Wins Above Bubble is a highly significant positive predictor. Teams that outperform the expected tournament bubble threshold are substantially more likely to reach the postseason.
+
+The other predictors are not individually significant. This may be due to multicollinearity among the efficiency and shooting metrics, since many of these measures capture overlapping aspects of team performance.
+
+## 3 Backward Elimination and Final Model
+
+To obtain a more interpretable model, we performed backward elimination starting from the full logistic regression model. Since this model has many predictors, the selection process used BIC, applying a heavier penalty for additional predictors compared to AIC. As a result, the final model is much smaller than if AIC had been used. 
+
+The final selected model is summarized below.
+
+```{r, echo=FALSE, include=FALSE}
+n = dim(cbb)[1]
+
+backBIC <- step(cbb.m, direction = "backward", data = cbb, k=log(n))
+
+```
+
+```{r, echo=FALSE}
+summary(backBIC)
+```
+
+### 3.1 Interpretation
+
+The backward BIC procedure reduces the model to only two predictors: BARTHAG and WAB, both of which are highly significant. 
+
+**BARTHAG**
+
+The coefficient for BARTHAG is negative (-8.4452), indicating that, holding WAB constant, higher BARTHAG values are associated with lower log-odds of reaching the postseason. Since BARTHAG is measured on a 0 to 1 scale, it is more interpretable to consider a 0.01 increase. A 0.01 increase in BARTHAG changes the log-odds of postseason qualification by approximately -0.0845, which corresponds to multiplying the odds by $e^{-0.0845} \approx 0.92$. In other words, for a fixed WAB value, a 0.01 increase in BARTHAG is associated with about an 8 percent decrease in the odds of making the postseason.
+
+This negative sign is counterintuitive because BARTHAG is a power rating, with larger values usually indicating stronger teams. A possible explanation is that BARTHAG and WAB are correlated, and once WAB is included in the model, BARTHAG captures a conditional effect that differs from its expected relationship with postseason success.
+
+**WAB**
+
+WAB (Wins Above Bubble) has a positive and highly significant coefficient (0.7132). A one-unit increase in WAB multiplies the odds of reaching the postseason by approximately $e^{0.7132} \approx 2.04$.  Since WAB measures how far above or below the NCAA tournament bubble a team performed, this result aligns with expectations: teams with positive WAB values are far more likely to qualify for the postseason.
+
+**Model Performance**
+
+The residual deviance of 171.96 represents a large improvement from the null deviance of 349.75, showing that the two predictors collectively explain a significant portion of the variation in postseason status.
+
+### 3.2 Summary
+
+The backward elimination results show that BARTHAG and WAB are the two strongest predictors of postseason qualification. These variables capture overall team quality and performance relative to the tournament bubble and remain significant even after controlling for the full set of offensive, defensive, shooting, and tempo metrics. By focusing on these two predictors, the final model provides a clear and interpretable summary of the characteristics associated with postseason success.
+
+## 4 Significance and Interpretation of WAB
+
+In the final logistic regression model selected by backward BIC, WAB is one of two predictors retained. Its coefficient estimate is 0.7132 with a p-value near 0, indicating that WAB is highly significant in predicting postseason qualification.
+
+The positive coefficient shows that higher WAB values increase the likelihood of reaching the postseason. Specifically, a one-unit increase in WAB raises the log-odds of postseason qualification by 0.7132. In terms of odds, this corresponds to a multiplicative factor of: $e^{0.7132} \approx 2.04$, meaning that each additional WAB point roughly doubles the odds of making the postseason, holding BARTHAG constant.
+
+This result aligns with how WAB is used in practice: teams that perform further above the tournament bubble threshold have substantially greater postseason prospects. Thus, WAB plays a clear and statistically significant role in explaining postseason success within the final model.
+
+## 5 Misclassification Error Rate
+
+Using the final logistic regression model, we compute predicted probabilities of postseason qualification for all teams and classify each team as POSTSEASON = 1 whenever the predicted probability exceeds 0.5.
+
+The predicted probabilities, corresponding classifications, and misclassification error rate are computed below.
+
+```{r, echo=TRUE, results='hide'}
+pred <- predict(backBIC, type = "response")
+pred # Probability for each team (observation) of making it to postseason
+
+pred_class <- ifelse(pred > 0.5, 1, 0)
+pred_class # Prediction classification. If probability > 0.5, then label 1, otherwise 0
+
+actual <- cbb$POSTSEASON
+actual # Teams in or not in postseason from the actual dataset
+
+
+
+```
+
+```{r}
+misclass_error <- mean(pred_class != actual) 
+# Checks which predicted observations do not match the actual, then sum and divide by sample size
+misclass_error # Number of wrong predictions over total predictions
+```
+
+The resulting misclassification error rate is 0.0994, meaning that the model misclassifies approximately 9.9 percent of teams under the 0.5 decision rule threshold. This indicates that the final model correctly classifies roughly 90 percent of all teams.
+
+A confusion matrix summarizing the predictions is shown below.
+
+```{r}
+# Confusion Matrix
+table(Predicted = pred_class, Actual = actual)
+```
+
+The model correctly identifies 279 of the 294 non-postseason teams and 47 of the 68 postseason teams. The overall error rate of under 10 percent indicates strong classification performance for such a simple two-predictor model.
+
+## 6 ROC Curve and AUC
+
+To further evaluate the predictive performance of the final logistic regression model, we examine the ROC curve and compute the Area Under the Curve (AUC). The ROC curve summarizes the tradeoff between sensitivity and specificity across all possible classification thresholds, while the AUC provides a single numerical measure of overall predictive accuracy. The ROC curve and AUC is generated below.
+
+```{r}
+backBIC.roc <- roc(cbb$POSTSEASON, pred, plot = TRUE, print.auc = TRUE)
+```
+
+### 6.1 Interpretation
+
+An AUC of 0.930 indicates very strong predictive accuracy. This means that in 93 percent of randomly selected pairs consisting of one postseason team and one non-postseason team, the model assigns a higher predicted probability of postseason qualification to the postseason team.
+
+This level of performance is notable given that the final model contains only two predictors. Together, BARTHAG and WAB capture the essential differences between postseason and non-postseason teams and provide a highly accurate tool for predicting postseason outcomes across Division I basketball programs.
+
+## Conclusion
+
+This analysis examined the factors associated with postseason qualification in Division I college basketball using team-level performance data from the 2024 season. Descriptive comparisons showed clear differences between postseason and non-postseason teams across offensive efficiency, defensive efficiency, shooting percentages, and Wins Above Bubble.
+
+The logistic regression analysis identified BARTHAG and WAB as the two strongest predictors of postseason success. These two variables alone provided a highly accurate model, correctly classifying about 90 percent of teams under a 0.5 cutoff. The final model also achieved an AUC of 0.930, indicating excellent predictive ability.
+
+Together, these results highlight the importance of both underlying team strength and overall team quality in determining postseason outcomes. BARTHAG captures overall team performance, while WAB reflects how well a team positioned itself relative to the tournament bubble. Even with only two predictors, the final model provides a clear and effective summary of the drivers of postseason qualification.
+
+
+
+
+
+

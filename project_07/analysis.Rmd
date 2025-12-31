@@ -1,0 +1,474 @@
+---
+title: "Exploring Predictive Factors in Higher Education and Air Travel Satisfaction"
+author: "Samuel Acosta-Pabley"
+output: 
+  pdf_document:
+    toc: TRUE
+    toc_depth: 3
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+
+library(readr)
+library(readxl)
+library(car)
+library(pROC)
+
+college <- read_excel("data/College.xlsx")
+airline <- read_csv("data/Airline_Passenger_Satisfaction_Survey_Data.csv")
+
+```
+
+\newpage
+
+# Question 1 - College Graduation Rate Analysis
+
+## Introduction
+
+Understanding what drives student success is a central question for colleges and universities across the country. Graduation rates specifically serve as an important indicator of institutional effectiveness, student outcomes, and long-term educational value. The dataset provided contains detailed information on 331 U.S. colleges, including characteristics related to admissions, student composition, faculty resources, and institutional type. These variables let us explore how different factors relate to graduation performance.
+
+In this analysis, graduation rate is treated as the response variable, and a range of institutional characteristics are considered as potential predictors. The goal is to identify which factors are most strongly associated with graduation outcomes and to build  models that help explain these relationships. We use descriptive summaries, visualizations, and multiple linear regression to study how various academic and institutional factors relate to graduation rates. Together, these steps provide a clear approach for understanding the factors that contribute most to graduation success.
+
+\newpage
+
+## 1 Summary and Scatterplot Matrix of Numerical Predictors
+
+We begin by examining summary statistics for each numerical predictor to establish a baseline understanding of the data, as shown in the table below.
+
+```{r, echo = FALSE}
+vars <- c(
+  "Applications",
+  "Accepted",
+  "Acc.Rate",
+  "Top10perc",
+  "Top25perc",
+  "F.Undergrad",
+  "P.Undergrad",
+  "OutstateTuition",
+  "TerminalDegreeFac",
+  "S.F.Ratio",
+  "perc.alumni.donor"
+) # Vector with list of all numeric variables (excludes "Private")
+
+stats_college <- data.frame(
+  Mean   = sapply(college[vars], mean),
+  Median = sapply(college[vars], median),
+  SD     = sapply(college[vars], sd),
+  Min    = sapply(college[vars], min),
+  Max    = sapply(college[vars], max)
+) # Summary table. Runs through each element in vars and applies the appropriate summary function
+
+stats_college
+
+```
+
+We next use a scatterplot matrix to visualize the pairwise associations among the variables.
+
+```{r, echo = FALSE}
+vars_all <- c(
+  "Applications",
+  "Accepted",
+  "Acc.Rate",
+  "Top10perc",
+  "Top25perc",
+  "F.Undergrad",
+  "P.Undergrad",
+  "OutstateTuition",
+  "TerminalDegreeFac",
+  "S.F.Ratio",
+  "perc.alumni.donor",
+  "Grad.Rate"
+)
+
+pairs(college[vars_all], pch=".", cex.labels = 0.4)
+```
+
+\newpage
+
+## 2 Full Multiple Linear Regression Model (M1)
+
+We next estimate a full multiple linear regression model to evaluate the combined effect of all predictors.
+
+### 2.1 Model Fit
+
+```{r, include = FALSE}
+m1 <- lm(Grad.Rate ~ 
+           Private +
+           Applications +
+           Accepted +
+           Acc.Rate +
+           Top10perc +
+           Top25perc +
+           F.Undergrad +
+           P.Undergrad +
+           OutstateTuition +
+           TerminalDegreeFac +
+           S.F.Ratio +
+           perc.alumni.donor,
+         data = college)
+```
+
+```{r, echo = FALSE}
+summary(m1)
+```
+
+### 2.2 Summary
+
+The full multiple linear regression model is statistically significant overall (F = 43.45, p < 2.2e-16) and explains a good portion of the variation in graduation rate ($R^2$ = 0.6212, adjusted $R^2$ = 0.6069). Private institutions show significantly higher graduation rates, and perc.alumni.donor, P.Undergrad, F.Undergrad, and Acc.Rate also exhibit significant effects. In contrast, variables such as Applications, Top10perc, Top25perc, OutstateTuition, TerminalDegreeFac, and S.F.Ratio are not significant in the presence of the other predictors. The residual standard error of 11.35 shows there is moderate unexplained variation, suggesting some room for model refinement.
+
+\newpage
+
+## 3 Multicollinearity Assessment Using VIF
+
+To check multicollinearity among the predictors, we use the variance inflation factors (VIFs) for the full model, as shown below.
+
+```{r, echo = FALSE}
+vif(m1)
+```
+
+The variance inflation factors indicate multicollinearity among several predictors. In particular, Applications (VIF $\approx$ 21.96) and Accepted (VIF $\approx$ 24.06) far exceed the threshold of 10, suggesting strong multicollinearity. This is expected, as these variables and Acc.Rate are directly related ($\text{Acc.Rate} = \frac{\text{Accepted}}{\text{Applications}}$). Most other predictors fall well below the threshold, showing that multicollinearity is primarily in the admissions-related variables.
+
+\newpage
+
+## 4 Revised Model Without *Accepted* (M2)
+
+To address the multicollinearity in the full model, we refit the regression model after removing the Accepted variable.
+
+### 4.1 Model Fit
+
+```{r, include = FALSE}
+m2 <- lm(Grad.Rate ~ 
+           Private +
+           Applications +
+           Acc.Rate +
+           Top10perc +
+           Top25perc +
+           F.Undergrad +
+           P.Undergrad +
+           OutstateTuition +
+           TerminalDegreeFac +
+           S.F.Ratio +
+           perc.alumni.donor,
+         data = college)
+```
+
+```{r, echo = FALSE}
+summary(m2)
+```
+
+### 4.2 Summary
+
+The revised MLR model remains statistically significant overall (F = 46.65, p < 2.2e-16) and explains a similar portion of the variation in graduation rate ($R^2$ = 0.6166, adjusted $R^2$ = 0.6034). Private institutions continue to show higher graduation rates, and several predictors (Applications, Top25perc, P.Undergrad, OutstateTuition, and perc.alumni.donor) have significant effects in the updated model. Other variables, including Acc.Rate, Top10perc, F.Undergrad, TerminalDegreeFac, and S.F.Ratio, are not significant once Accepted is removed. The residual standard error of 11.40 shows that some unexplained variability still remains.
+
+\newpage
+
+## 5 Confidence Interval for *Acc.Rate* in Model M2
+
+We next compute a 95 percent confidence interval for the coefficient of Acc.Rate.
+
+```{r}
+coef(m2)[4] # Coefficient of "Acc.Rate"
+confint(m2, 4, level = 0.95)
+```
+
+The 95 percent confidence interval for the Acc.Rate coefficient is (-18.3764, 2.2042). Because this interval includes zero, the effect of acceptance rate is not statistically significant at the 5 percent level in model M2. This suggests that, after accounting for the other predictors, changes in acceptance rate do not have a measurable impact on graduation rate.
+
+\newpage
+
+## 6 Interaction Model Between Private and Applications (M3)
+
+To check whether the effect of how many applications an institution receives differs between public and private institutions, we extend the model by adding an interaction term between Private and Applications.
+
+### 6.1 Model Fit 
+
+```{r, include = FALSE}
+m3 <- lm(Grad.Rate ~ 
+           Private * Applications +
+           Acc.Rate +
+           Top10perc +
+           Top25perc +
+           F.Undergrad +
+           P.Undergrad +
+           OutstateTuition +
+           TerminalDegreeFac +
+           S.F.Ratio +
+           perc.alumni.donor,
+         data = college)
+```
+
+```{r, echo = FALSE}
+summary(m3)
+```
+
+### 6.2 Interpretation
+
+The interaction model is significant overall (F = 44.51, p < 2.2e-16) and explains a slightly greater portion of the variation in graduation rate than the previous models ($R^2$ = 0.6268, adjusted $R^2$ = 0.6128). The interaction term between Private and Applications is significant (p = 0.00345), indicating that the effect of applications on graduation rate differs between public and private institutions. For public colleges, the slope for Applications is positive, while for private colleges, the combined slope (Applications + interaction) is much smaller, suggesting that additional applications are associated with a weaker increase in graduation rate among private institutions. The residual standard error of 11.27 reflects similar unexplained variation as in prior models, but the inclusion of the interaction provides better understanding of how institutional type changes the relationship between number of applications and graduation outcomes.
+
+\newpage
+
+## 7 Backward Elimination Using BIC
+
+To simplify the interaction model and identify the most important predictors, we apply backward elimination using BIC starting from model M3. Backward BIC elimination works by starting with the full model and repeatedly removing the predictor whose elimination yields the largest reduction in BIC until no further improvement is possible.
+
+### 7.1 Model Fit
+
+```{r, include=FALSE}
+n = dim(college)[1]
+m3.backbic <- step(m3, direction = "backward", data = college, k=log(n))
+```
+
+```{r, echo=FALSE}
+summary(m3.backbic)
+```
+
+### 7.2 Interpretation
+
+Backward elimination using BIC produces a simpler model that retains only eight predictors: Private, Applications, Acc.Rate, Top25perc, P.Undergrad, OutstateTuition, perc.alumni.donor, and the Private x Applications interaction. This final model is significant overall (F = 66.86, p < 2.2e-16) and maintains moderate explanatory power ($R^2$ = 0.6242, adjusted $R^2$ = 0.6149) despite its reduced size. All retained predictors are statistically significant, and the interaction term continues to indicate that the effect of applications differs between private and public institutions. Overall, the BIC model offers a simpler and more interpretable representation of the key factors associated with graduation rate.
+
+\newpage
+
+## 8 Regression Diagnostics for Final Model
+
+To evaluate the validity of the final regression model, we check the diagnostic plots for potential violations of the model assumptions (linearity, independence of errors, constant variance, and normality of residuals).
+
+```{r, echo=FALSE}
+par(mfrow=c(2,2))
+plot(m3.backbic)
+par(mfrow = c(1,1))
+```
+
+### 8.1 Interpretation
+
+The diagnostic plots for the final model show no evidence of violated assumptions. The Residuals vs. Fitted plot indicates a roughly linear relationship with no patterns. The spread of residuals appears consistent, supporting the assumption of constant variance. The Normal Q-Q plot shows only minor deviations from normality, showing that the residuals are relatively normally distributed. The Scale-Location plot similarly shows no concerning trends, and the Residuals vs. Leverage plot shows that no observations exert undue influence (no points beyond Cook's distance). Overall, the regression diagnostics suggest that the final BIC-selected model satisfies the assumptions of linear regression and is suitable to use for interpretation.
+
+\newpage
+
+## Conclusion
+
+This analysis gives a clear interpretation of the institutional factors associated with graduation rates across U.S. colleges. Initial descriptive summaries and visualizations helped clarify the structure of the data, and the subsequent modeling revealed that several predictors, such as institutional type, application patterns, part-time enrollment, out-of-state tuition, and alumni giving, play meaningful roles in explaining variation in graduation outcomes. Addressing multicollinearity improved model stability, and testing for an interaction between Private and Applications showed that the relationship between applications and graduation rate differs by institutional type. Finally, the backward BIC procedure produced a parsimonious model that retains strong explanatory power while focusing on the most influential predictors. Collectively, these results offer a clearer understanding of the key institutional characteristics that contribute to graduation success.
+
+\newpage
+
+# Question 2 - Airline Passenger Satisfaction Analysis
+
+## Introduction
+
+Understanding what drives airline passenger satisfaction is important for improving service quality and customer experience. This dataset includes satisfaction ratings across multiple service areas, delay information, and other characteristics, allowing for a thorough analysis of the factors associated with satisfaction. Through summaries, visualizations, and logistic regression models, we explore how different aspects of the travel experience contribute to the likelihood that a passenger reports being satisfied, followed by an evaluation of the predictive strength of the final model.
+
+\newpage
+
+## 1 Summary of Service Quality Ratings
+
+We start by examining all ten service quality ratings, each measured on a 0–5 scale, to get an initial understanding of how passengers evaluated different aspects of their flight experience.
+
+### 1.1 Numerical Summary
+
+The table below reports the mean, median, standard deviation, minimum, and maximum for each service rating variable.
+
+```{r, echo=FALSE}
+service_vars <- c(
+  "Inflight_wifi_service",
+  "Departure_Arrival_time_convenience",
+  "Ease_of_Online_booking",
+  "Online_boarding",
+  "On_board_service",
+  "Leg_room",
+  "Baggage_handling",
+  "Checkin_service",
+  "Inflight_service",
+  "Cleanliness"
+) # All service variables (variables with 0-5 rating)
+
+servicestats_airline <- data.frame(
+  Mean   = sapply(airline[service_vars], mean),
+  Median = sapply(airline[service_vars], median),
+  SD     = sapply(airline[service_vars], sd),
+  Min    = sapply(airline[service_vars], min),
+  Max    = sapply(airline[service_vars], max)
+)
+servicestats_airline
+```
+
+### 1.2 Boxplot Comparison
+
+A combined boxplot of all service categories provides a visual summary of their differences.
+
+```{r, echo=FALSE}
+boxplot(airline[service_vars],
+        main = "Service Quality Ratings",
+        ylab = "Rating (0–5)",
+        las = 2,
+        cex.axis = 0.3) # Boxplot comparing all service variables
+```
+
+Across the service quality variables, several patterns emerge. Ratings for inflight service and baggage handling tend to be the highest, showing customers are generally satisfied in these areas. The other variables show a strong central tendency around a value of 3, with most variables showing similar means and medians. This indicates that passengers generally rated the various service dimensions as average or moderately satisfactory. While there are slight differences across categories, none of the other services stand out as being rated particularly high or particularly low relative to the others. The variability in these ratings is also modest, suggesting that passenger perception of service quality is fairly consistent across the different dimensions.
+
+\newpage
+
+## 2 Creation of Delay Categories
+
+To incorporate delay information into the logistic regression model, the original minute-based delay variables (for departure and arrival) are converted into categorical indicators representing three delay levels.
+
+Each delay measure is encoded into one of three categories:
+
+- 0 $\to$ no delay
+
+- 1 $\to$ delay within 60 minutes
+
+- 2 $\to$ delay over 60 minutes
+
+This creates a simple and interpretable classification of delay severity. After classifying these new variables, they are encoded as factors to ensure they are treated as categorical predictors rather than numerical values in the logistic regression analysis. The computation is shown below. 
+
+```{r}
+airline$Departure_Delay <- ifelse(airline$Departure_Delay_in_Minutes == 0, 0,
+                          ifelse(airline$Departure_Delay_in_Minutes > 0 &
+                                   airline$Departure_Delay_in_Minutes <= 60, 1, 2))
+
+airline$Arrival_Delay <- ifelse(airline$Arrival_Delay_in_Minutes == 0, 0,
+                                ifelse(airline$Arrival_Delay_in_Minutes > 0 &
+                                         airline$Arrival_Delay_in_Minutes <= 60, 1, 2))
+
+# Encode new variables as categorical. Otherwise, 0, 1, and 2 will be treated as numbers.
+airline$Departure_Delay <- factor(airline$Departure_Delay)
+airline$Arrival_Delay <- factor(airline$Arrival_Delay)
+
+```
+
+This step ensures that delay effects are modeled correctly for the following analysis.
+
+\newpage
+
+## 3 Logistic Regression Model (M1)
+
+To see which factors are associated with passenger satisfaction, we fit an initial logistic regression model using Satisfaction as the binary response and all remaining predictors, including the newly created delay categories.
+
+### 3.1 Model Fit
+
+```{r, echo=FALSE}
+m1.log <- glm(Satisfaction ~ Gender + Age + Class + Flight_Distance + Departure_Delay
+              + Arrival_Delay + Inflight_wifi_service + Departure_Arrival_time_convenience
+              + Ease_of_Online_booking + Online_boarding + On_board_service + Leg_room
+              + Baggage_handling + Checkin_service + Inflight_service + Cleanliness,
+              data = airline, family = binomial)
+ 
+summary(m1.log)
+```
+
+This model will serve as the baseline for the following confidence interval calculation, interaction testing, and model selection procedures.
+
+\newpage
+
+## 4 Confidence Interval for Class Effect (Odds Interpretation)
+
+To determine whether passengers in Business Class are more satisfied than those in Economy Class, we construct a 95 percent likelihood-ratio confidence interval for the coefficient associated with Class in model M1.
+
+```{r}
+confint(m1.log, "ClassEco", level = 0.95)
+exp(confint(m1.log, "ClassEco"))
+```
+
+The exponentiated interval provides the 95 percent confidence interval for the odds ratio, representing $\frac{\text{odds of satisfaction in Economy}}{\text{odds of satisfaction in Business}}$.
+
+### 4.1 Interpretation
+
+The estimated 95 percent likelihood-ratio confidence interval for the odds ratio associated with ClassEco is [0.177, 0.328]. Because this interval lies entirely below 1, the odds of being satisfied are significantly lower for passengers in Economy Class compared to those in Business Class. Equivalently, the odds of satisfaction for Business Class passengers are between approximately $\frac{1}{0.328} \approx 3.05$ and $\frac{1}{0.177} \approx 5.65$. That is, the odds of satisfaction for Business Class passengers are between 3.05 and 5.65 times the odds for Economy passengers.
+
+\newpage
+
+## 5 Interaction Between Class and Flight Distance (Model M2)
+
+To see whether the effect of flight distance on satisfaction differs by travel class, we extend model M1 by including an interaction term between Class and Flight_Distance. This allows the slope associated with flight distance to vary between Business and Economy passengers.
+
+### 5.1 Model Fit
+
+```{r, echo = FALSE}
+m2.log <- glm(Satisfaction ~ Gender + Age + Class*Flight_Distance + Departure_Delay
+              + Arrival_Delay + Inflight_wifi_service + Departure_Arrival_time_convenience
+              + Ease_of_Online_booking + Online_boarding + On_board_service + Leg_room
+              + Baggage_handling + Checkin_service + Inflight_service + Cleanliness,
+              data = airline, family = binomial)
+summary(m2.log)
+```
+
+### 5.2 Interpretation
+
+The interaction term between Class and Flight Distance is statistically significant (estimate = -0.00071, p = 0.000914), meaning that the effect of flight distance on satisfaction differs between travel classes. The negative interaction coefficient suggests that the positive relationship between distance and satisfaction weakens for Economy passengers and may even reverse direction.
+
+\newpage
+
+## 6 Backward Elimination Using AIC (Model M3)
+
+Starting from the interaction model M2, we apply backward elimination using the AIC criterion to obtain a more parsimonious model. The procedure begins with the full set of predictors and sequentially removes variables that do not improve model fit until no further improvement is possible.
+
+### 6.1 Model Fit 
+
+```{r, include=FALSE}
+m3.log <- step(m2.log, direction = "backward", data = airline, k = 2)
+```
+
+```{r, echo=FALSE}
+summary(m3.log)
+```
+
+### 6.2 Interpretation
+
+The backward AIC procedure reduces the model to a set of predictors that provide the strongest contribution to explaining passenger satisfaction. The final model retains Class, Flight Distance, the Class x Flight Distance interaction, both Arrival_Delay indicators (although their p-values are not significant at the 5% level), and a collection of service-related variables including Inflight WiFi service, Departure/Arrival time convenience, Ease of Online booking, Online boarding, On-board service, Leg room, Baggage handling, Check-in service, and Cleanliness. Most of these predictors are statistically significant at the 5 percent level, indicating meaningful associations with satisfaction. Importantly, the interaction between Class and Flight Distance remains significant, suggesting that the effect of flight distance on satisfaction continues to differ between Business and Economy passengers. Overall, the AIC-selected model offers a more parsimonious and interpretable representation of the key factors contributing to passenger satisfaction while maintaining strong explanatory ability.
+
+\newpage
+
+## 7 ROC Curve and AUC Evaluation
+
+To evaluate the classification performance of the final AIC-selected logistic regression model, we look at its ROC curve and the corresponding area under the curve.
+
+```{r, echo=FALSE}
+pred <- predict(m3.log, type = "response")
+m3.roc <- roc(airline$Satisfaction, pred, plot = TRUE, print.auc = TRUE)
+```
+
+The ROC curve is well above the diagonal line, and the resulting AUC of 0.905 shows strong predictive performance. The model is highly effective at distinguishing between satisfied and unsatisfied passengers across a wide range of probability thresholds. This suggests that the predictors retained in Model M3 yield a reliable classification model for passenger satisfaction.
+
+\newpage
+
+## 8 Effect of Delays on Passenger Satisfaction
+
+Model M3 includes the categorical variables Arrival_Delay1 and Arrival_Delay2, which represent passengers with delays of up to 60 minutes and over 60 minutes, respectively. Although these predictors are not statistically significant at the 5 percent level, AIC retained them in the model because they contribute marginally to overall model fit.
+
+### 8.1 Interpretation
+
+The coefficients for both arrival delay categories are negative, meaning that any amount of delay is associated with lower odds of passenger satisfaction compared to having no arrival delay.
+
+- Arrival_Delay1: coefficient = -0.288 (p = 0.051). Arrival delay within 60 minutes associated with a $100 \cdot (1-e^{-0.288}) \approx 25 \%$ decrease in the odds of satisfaction compared to no delay.
+
+- Arrival_Delay2: coefficient = -0.522 (p = 0.054). Arrival delay over 60 minutes associated with a $100 \cdot (1-e^{-0.522}) \approx 40.67 \%$ decrease in the odds of satisfaction compared to no delay.
+
+Although these effects fall just above typical significance thresholds, they suggest a consistent pattern: longer delays correspond to decreasing satisfaction. Specifically, relative to no delay, the odds of satisfaction are lower for passengers experiencing delays within 60 minutes and even lower for those with delays exceeding 60 minutes. These results are consistent with the intuitive expectation that delays negatively affect the travel experience, even if their individual effects are small in this model.
+
+\newpage
+
+## 9 Interpretation of Flight Distance Effect with Interaction
+
+The final model (M3) includes both Flight Distance and its interaction with Class, meaning that the effect of distance on satisfaction differs between Business and Economy passengers. Because of this interaction, the interpretation of flight distance must be made separately for each class.
+
+### 9.1 Interpretation
+
+- Flight_Distance: estimate = 0.000424
+- ClassEco:Flight_Distance: estimate = -0.0006667
+
+From here, we can compute the estimate of flight distance on passenger satisfaction for each class.
+
+- Business: estimate = $0.000424 + (0)(-0.0006667) = 0.000424$
+- Economy: estimate = $0.000424 + (1)(-0.0006667) = -0.0002427$
+
+For Business class, the positive estimate means that longer flight distances are associated with higher odds of passenger satisfaction, while the negative coefficient for economy class signals the opposite effect. 
+
+Overall, the significant interaction shows that the effect of flight distance cannot be interpreted in isolation; it depends fundamentally on travel class, with distance improving satisfaction in Business but reducing it in Economy.
+
+\newpage
+
+## Conclusion
+
+Overall, the analysis explains the key factors that influence airline passenger satisfaction, including travel class, flight distance, and several service-related ratings. The interaction between class and distance proved especially important, showing that these variables operate jointly rather than independently. After refining the model through backward AIC selection, the final logistic model provided excellent predictive performance (AUC = 0.905), demonstrating strong ability to distinguish between satisfied and unsatisfied passengers.
+
+

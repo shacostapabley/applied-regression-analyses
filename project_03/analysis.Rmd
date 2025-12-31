@@ -1,0 +1,156 @@
+---
+title: "From Rookies to Veterans: How Experience & Performance Shape MLB Earnings"
+author: "Samuel Acosta-Pabley"
+output: 
+  pdf_document:
+    toc: true
+    toc_depth: 3
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+
+
+library(readr)
+baseball <- read_csv("data/baseball.csv")
+baseball <- na.omit(baseball)
+```
+
+\newpage
+
+## 1 Introduction
+
+In professional baseball, player salaries are determined by a mix of experience, performance, and market conditions. Understanding how these factors interact provides insight into the structure of contracts and compensation. This report analyzes data on Major League Baseball players to examine the relationship between salary and two key predictors: career home runs (*CHmRun*) and years of experience (*Years*).
+
+The dataset `baseball.csv` contains salary information (measured in thousands of dollars) along with a variety of career statistics for hitters. Because salary is the only variable with missing values, those observations were removed prior to analysis. Our focus will be on three variables of interest: *Salary*, *CHmRun*, and *Years*.
+
+The goal of this analysis is: (1) summarize the distributions of *Salary*, *CHmRun*, and *Years* using descriptive statistics and graphical methods; (2) fit a multiple linear regression model to study the joint effect of career home runs and years on salary; (3) divide the sample into non-veterans ($\le 6$ years) and veterans (> 6 years) to assess whether the effect of years differs across career stages; and (4) interpret the results in the context of how experience and performance shape earnings in Major League Baseball.
+
+
+
+## 2 Summary of Variables
+
+In this section we describe the three key variables from the baseball dataset: annual salary (in $1,000s), career home runs, and years played in Major League Baseball. Summary statistics, histograms, and boxplots are provided to highlight the central tendency, spread, skewness, and potential outliers for each variable.
+
+### 2.1 Numerical Summary
+The table below reports the mean, median, standard deviation, minimum, and maximum for each variable.
+
+```{r}
+desc_stats <- data.frame(
+  Variables = c("Salary ($)", "Career Home Runs", "Years Played"),
+  Mean = c(mean(baseball$Salary), mean(baseball$CHmRun), mean(baseball$Years)),
+  Median = c(median(baseball$Salary), median(baseball$CHmRun), median(baseball$Years)),
+  SD = c(sd(baseball$Salary), sd(baseball$CHmRun), sd(baseball$Years)),
+  Min = c(min(baseball$Salary), min(baseball$CHmRun), min(baseball$Years)),
+  Max = c(max(baseball$Salary), max(baseball$CHmRun), max(baseball$Years))
+)
+desc_stats
+```
+
+\newpage
+
+### 2.2 Graphical Summary 
+Histograms and boxplots are displayed below for *Salary*, *CHmRun*, and *Years*.
+
+```{r}
+par(mfcol = c(2,3)) # Fills plots in column by column in a 2x3 grid
+hist(baseball$Salary,
+     main = "Salary",
+     xlab = "Salary (in $1,000s)",
+     col = "blue")
+boxplot(baseball$Salary,
+        main = "Salary",
+        ylab = "Salary (in $1,000s)",
+        col = "blue")
+### CHmRun summary
+hist(baseball$CHmRun,
+     main = "Career Home Runs",
+     xlab = "Career Home Runs",
+     col = "red")
+boxplot(baseball$CHmRun,
+        main = "Career Home Runs",
+        ylab = "Career Home Runs",
+        col = "red")
+### Years summary
+hist(baseball$Years,
+     main = "Years",
+     xlab = "Years",
+     col = "purple")
+boxplot(baseball$Years,
+        main = "Years",
+        ylab = "Years",
+        col = "purple")
+```
+
+### 2.3 Interpretation
+
+Salary shows a highly right-skewed distribution, with the majority of players earning below the mean and a small number of players earning extremely high salaries. Career home runs also exhibit a strong right skew, with most players hitting relatively few home runs while a few accumulate very high totals. Years played shows a similar pattern, with the majority of players in the early stages of their career and a small number of long-tenured veterans. Outliers are visible across all three variables, representing star players with exceptional careers and earnings.
+
+## 3 Multiple Linear Regression Model
+
+To evaluate how experience and performance jointly influence salary, we fit a multiple linear regression model with *Salary* as the response and *CHmRun* and *Years* as predictors. The fitted model is $\text{Salary} = \beta_0 +\beta_1 \cdot \text{CHmRun}  + \beta_2 \cdot \text{Years} + \varepsilon$.
+
+### 3.1 Model Fit
+
+```{r}
+m.baseball <- lm(baseball$Salary ~ baseball$CHmRun + baseball$Years)
+summary(m.baseball)
+```
+
+The estimated model is $\hat{\text{Salary}} = 317.887 + 2.703\cdot \text{CHmRun} + 4.224 \cdot \text{Years}$.
+
+### 3.2 Interpretation
+
+The regression output shows that career home runs has a positive and statistically significant effect on salary (p-value is near 0). Holding *Years* constant, each additional career home run increases salary by roughly $2,700 dollars on average. In contrast, the coefficient on *Years* is not statistically significant at the 5% level (p-value = 0.557). This suggests that once performance (measured by home runs) is accounted for, the number of years played does not add much explanatory power for salary.
+
+The overall F-test indicates that the model is highly significant, and the $R^2$ value of 0.277 shows that the two predictors explain ~28% of the variation in salary across players. Taken together, these results highlight that while time played contributes to salary, career productivity in terms of home runs is the more influential factor in determining a player's pay.
+
+## 4 Veteran Dummy Variable
+
+To explore whether the relationship between experience and salary differs between early-career and established players, a binary dummy variable *Veteran* was created. Players with more than six years of Major League experience were coded as *Veterans* (1), while those with six years or fewer were coded as *Non-Veterans* (0). The cutoff of six years corresponds to the median years played of all MLB hitters.
+
+```{r, echo=TRUE}
+baseball$Veteran <- ifelse(baseball$Years > 6, 1, 0)
+table(baseball$Veteran)
+```
+
+This classification divides the sample into two similarly sized groups, providing a natural way to examine how salary patterns change over the course of a player’s career. The creation of this dummy variable allows us to fit separate regression models for veterans and non-veterans.
+
+The distinction between non-veterans and veterans reflects major differences in career structure. Players early in their career are typically under team control and have limited bargaining power, whereas veterans often negotiate larger contracts based on accumulated experience and past success. Analyzing these groups separately helps clarify whether years of experience continue to influence salary once a player has reached veteran status.
+
+## 5 Separate Regression Models for Veterans and Non-Veterans
+
+To examine how the relationship between salary, years, and career home runs differs by career stage, two separate multiple linear regression models were fitted: one for non-veterans (Years $\le 6$) and one for veterans (Years > 6). In both models, *Salary* is predicted by *CHmRun* and *Years*.
+
+### 5.1 Model Fit
+
+```{r}
+m.nonvet <-lm(baseball$Salary ~ baseball$CHmRun + baseball$Years, data = baseball, subset = Veteran == 0) ## Years <= 6
+m.vet <-lm(baseball$Salary ~ baseball$CHmRun + baseball$Years, data = baseball, subset = Veteran == 1) ## Years > 6
+
+summary(m.nonvet)
+summary(m.vet)
+```
+
+\newpage
+
+### 5.2 Interpretation
+
+For **non-veterans**, the fitted model is: $\hat{\text{Salary}} = 1.467 + 5.75\cdot \text{CHmRun} + 50.635 \cdot \text{Years}$.
+
+Both predictors are statistically significant at the 5% level. Holding career home runs constant, each additional year of experience is associated with an estimated \$50,635 increase in salary on average. The model explains about 39% of the variation in salary ($R^2=0.3901$) which is a reasonable fit.
+
+For **veterans**, the fitted model is: $\hat{\text{Salary}} = 1024.2 + 2.995\cdot \text{CHmRun} - 54.311 \cdot \text{Years}$.
+
+Here, both CHmRun and Years are again statistically significant (p-values near 0). The estimated intercept, $\hat{\beta_0}=1,024.2$, corresponds to an expected salary of around \$1,024,200 for a veteran player with zero career home runs and six years of experience. This intercept is much higher than that of the non-veteran model, reflecting that veteran players generally earn substantially higher base salaries regardless of additional years or performance beyond that point. However, the sign of the *Years* coefficient reverses: after controlling for career home runs, each additional year is associated with a \$54,311 decrease in salary. This likely reflects the effects of aging and contract decline among long-tenured players. The model explains about 27% of the variation in salary ($R^2=0.265$).
+
+In summary, years of experience have a positive impact on earnings early in a player’s career but a negative association later on, while career performance (as measured by home runs) remains a consistently strong determinant of salary in both groups.
+
+## 6 Conclusion
+
+This analysis examined how career performance and years of experience affect Major League Baseball player salaries. Using *Salary* (in $1,000s) as the response and Career Home Runs (*CHmRun*) and *Years* as predictors, a multiple linear regression model was first fitted to the full dataset and then separately for non-veterans and veterans based on a six-year cutoff.
+
+The overall regression indicated that career home runs is a strong positive predictor of salary, while the effect of years was not statistically significant once performance was accounted for. When the data were divided into career stages, years of experience showed contrasting effects: a positive impact for non-veterans and a negative association for veterans. This suggests that salaries increase with experience early in a player’s career but eventually decline as players age or move beyond their peak performance years.
+
+In both models, career home runs remained a highly significant and positive predictor, showing the consistent influence of long-term productivity on player compensation. Although the models explain between 26% and 39% of salary variation, they provide meaningful insight into how performance and tenure jointly shape earnings in professional baseball.
+

@@ -1,0 +1,306 @@
+---
+title: 'Analysis of 2023 College Football Team Statistics: Summary, Comparison, and Hypothesis Testing'
+author: "Samuel Acosta-Pabley"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(fig.width=5, fig.height=3.5, fig.align="center")
+
+
+library(readxl) # Loads in readxl for use in current session
+
+cfb23 <- read_excel("data/cfb23.xlsx") # Reads the data into the object "cfb23", so cfb23 is now a data frame containing the contents of the Excel file
+
+# Check if the data is loaded in correctly and matches the Excel file
+dim(cfb23) # Returns the dimension of the data (Rows x Columns)
+head(cfb23) # Returns the first 6 rows of data
+tail(cfb23) # Returns the last 6 rows of data
+names(cfb23) # Returns the names of all 153 column headers
+
+# Assign columns to variables to summarize them easily
+Off.Yards.Play <- cfb23$`Off Yards/Play` # Assigns "Off.Yards.Play" to be the Off Yards/Play column of the dataset
+Off.TDs <- cfb23$`Off TDs`
+Yards.Play.Allowed <- cfb23$`Yards/Play Allowed`
+Total.TDs.Allowed <- cfb23$`Total TDs Allowed`
+
+```
+
+## Introduction
+
+This report uses data on 2023 College Football Bowl Subdivision (FBS) team statistics. The dataset `cfb23.xlsx` contains 130 rows, with each row representing one team's performance over the 2023 season. The statistics are already aggregated at the team-season level: total counts (e.g., touchdowns allowed) are season-long sums, and averages (e.g., yards per play) are calculated across all plays in 2023. The dataset is available at <https://www.kaggle.com/datasets/jeffgallini/college-football-team-stats-2019>.
+
+### Variables Analyzed
+
+The following are the four variables of interest, along with definitions and guidelines for their interpretation.
+
+- **Off Yards/Play** (*Offensive Yards per Play*)  
+  - **Definition:** Average number of yards gained by a team’s offense per play.  
+  - **Interpretation:** Higher values indicate more efficient offenses (more yards per play).  
+
+- **Off TDs** (*Offensive Touchdowns*)  
+  - **Definition:** Total number of offensive touchdowns scored by a team during the season.  
+  - **Interpretation:** Higher values indicate more scoring production by the offense.  
+
+- **Yards/Play Allowed** (*Defensive Yards per Play Allowed*)  
+  - **Definition:** Average number of yards given up by a team’s defense per play.  
+  - **Interpretation:** Lower values indicate stronger defenses (fewer yards allowed per play).  
+
+- **Total TDs Allowed** (*Total Touchdowns Allowed*)  
+  - **Definition:** Total number of touchdowns given up by a team’s defense during the season.  
+  - **Interpretation:** Lower values indicate stronger defenses (fewer touchdowns conceded).  
+  
+### Dataset Context
+- **Observations:** 130 teams (rows), each representing one FBS team in 2023.  
+- **Time period:** Entire 2023 regular season.  
+- **Variables included:** Over 150 columns, with summaries of team-level offensive and defensive performance.  
+- **Note:** The teams played against each other, so data points are not strictly independent (e.g., one team's yards gained is another team's yards allowed). However, for the purpose of this analysis we treat the data points as independent.
+
+The goal of this report is: (1) to summarize overall team performance across four key offensive and defensive statistics, (2) to compare these statistics among the ACC, SEC, and Big Ten conferences, and (3) to test whether the ACC and SEC differ significantly in their average performance.
+
+## Part 1: Summaries of Variables
+
+### 1.1 Offensive Yards per Play
+
+The variable *Off Yards/Play* ranges from **3.94 to 8.40**, with a mean of **5.745** and a median of **5.730**. Overall, most teams fall between **5.218 and 6.218 yards per play** as shown by the interquartile range. The standard deviation is roughly **0.76**, showing that most teams are within 0.76 yards/play of the mean. The histogram suggests a relatively symmetric distribution, and the boxplot shows two mild outliers.
+
+```{r}
+summary(Off.Yards.Play)
+range(Off.Yards.Play)
+var(Off.Yards.Play)
+sd(Off.Yards.Play)
+hist(Off.Yards.Play,
+     main = "Histogram of Off Yards / Play",
+     xlab = "Off Yards / Play",
+     col = "cornflowerblue")
+boxplot(Off.Yards.Play,
+        main = "Boxplot of Off Yards / Play",
+        ylab = "Off Yards / Play",
+        col = "cornflowerblue")
+```
+
+### 1.2 Offensive Touchdowns
+
+The variable *Off TDs* ranges from **19 to 82**, with a mean of **42.01** and a median of **41.00**. Overall, most teams fall between **33.00 and 51.75 offensive touchdowns** as shown by the interquartile range. The standard deviation is roughly **13.084**, showing that most teams are within 13.084 offensive touchdowns of the mean. The histogram suggests a slight right-skewed distribution, and the boxplot shows one mild outlier.
+
+```{r}
+summary(Off.TDs)
+range(Off.TDs)
+var(Off.TDs)
+sd(Off.TDs)
+hist(Off.TDs,
+     main = "Histogram of Off TDs",
+     xlab = "Off TDs",
+     col = "orange")
+boxplot(Off.TDs,
+        main = "Boxplot of Off TDs",
+        ylab = "Off TDs",
+        col = "orange")
+```
+
+### 1.3 Defensive Yards per Play Allowed
+
+The variable *Yards/Play Allowed* ranges from **4.08 to 6.89**, with a mean of **5.605** and a median of **5.660**. Overall, most teams fall between **5.210 and 6.058 yards per play allowed** as shown by the interquartile range. The standard deviation is roughly **0.596**, showing that most teams are within 0.596 yards/play allowed of the mean. The histogram suggests a slight left-skewed distribution, and the boxplot shows no outliers.
+
+```{r}
+summary(Yards.Play.Allowed)
+range(Yards.Play.Allowed)
+var(Yards.Play.Allowed)
+sd(Yards.Play.Allowed)
+hist(Yards.Play.Allowed,
+     main = "Histogram of Defensive Yards / Play Allowed",
+     xlab = "Defensive Yards / Play Allowed",
+     col = "red2")
+boxplot(Yards.Play.Allowed,
+        main = "Boxplot of Defensive Yards / Play Allowed",
+        ylab = "Defensive Yards / Play Allowed",
+        col = "red2")
+```
+
+### 1.4 Total Touchdowns Allowed
+
+The variable *Total TDs Allowed* ranges from **15 to 63**, with a mean of **41.0** and a median of **40.5**. Overall, most teams fall between **34 and 48 total touchdowns allowed** as shown by the interquartile range. The standard deviation is roughly **9.845**, showing that most teams are within 9.845 total touchdowns allowed of the mean. The histogram suggests a slight left-skewed distribution, and the boxplot shows no outliers.
+
+```{r}
+summary(Total.TDs.Allowed)
+range(Total.TDs.Allowed)
+var(Total.TDs.Allowed)
+sd(Total.TDs.Allowed)
+hist(Total.TDs.Allowed,
+     main = "Histogram of Total TDs Allowed",
+     xlab = "Total TDs Allowed",
+     col = "forestgreen")
+boxplot(Total.TDs.Allowed,
+        main = "Boxplot of Total TDs Allowed",
+        ylab = "Total TDs Allowed",
+        col = "forestgreen")
+```
+
+### 1.5 Frequency of Teams - All Conferences
+
+Although the main focus is on the four numeric variables, it is also helpful to summarize the
+categorical variable *Conference*. This shows how many teams belong to each conference in the dataset.
+
+```{r}
+table(cfb23$Conference)
+barplot(table(cfb23$Conference),
+        main = "Frequency of All Conferences",
+        las = 2,
+        cex.names = 0.6,
+        ylab = "Frequency",
+        col = "black")
+```
+
+The dataset includes teams from all FBS conferences. As shown above, conferences vary in size, with some (e.g., SEC, Big Ten) having more teams than others. This context is useful when comparing team statistics.
+
+## Part 2: Comparison of Variables by Conference (ACC, SEC, Big Ten)
+
+In this section, we compare team statistics across the ACC, SEC, and Big Ten.  
+For each variable, we provide group summaries and boxplots to describe differences in center and spread.
+
+### 2.1 Offensive Yards per Play
+
+We now compare *Off Yards/Play* across the three major conferences (ACC, SEC, Big Ten).  
+This allows us to see whether offensive productivity differs by conference. First, we need to subset the data to only include the conferences we care about.
+
+```{r}
+cfb_sub <- subset(cfb23, Conference %in% c("ACC", "SEC", "Big Ten"))
+```
+
+Now we can compare the statistics.
+
+```{r}
+tapply(cfb_sub$`Off Yards/Play`, cfb_sub$Conference, summary)
+tapply(cfb_sub$`Off Yards/Play`, cfb_sub$Conference, range)
+tapply(cfb_sub$`Off Yards/Play`, cfb_sub$Conference, var)
+tapply(cfb_sub$`Off Yards/Play`, cfb_sub$Conference, sd)
+boxplot(cfb_sub$`Off Yards/Play` ~ cfb_sub$Conference,
+        main = "Off Yards / Play by Conference",
+        xlab = "Conference",
+        ylab = "Off Yards / Play",
+        col = c("red", "tan4", "darkblue"))
+```
+
+SEC teams show the highest average Off Yards/Play, while Big Ten teams have the lowest, and the ACC falls between the two. The SEC shows the greatest variability in offensive yards per play (SD = 0.90), while the ACC is the most consistent (SD = 0.55). Big Ten teams are in between (SD = 0.67). The boxplots show the SEC distribution slightly shifted upward relative to the other two conferences, with one moderate outlier in the SEC.
+
+### 2.2 Offensive Touchdowns
+
+We now compare *Off TDs* across the three major conferences (ACC, SEC, Big Ten). This allows us to see whether touchdown production differs by conference.
+
+```{r}
+tapply(cfb_sub$`Off TDs`, cfb_sub$Conference, summary)
+tapply(cfb_sub$`Off TDs`, cfb_sub$Conference, range)
+tapply(cfb_sub$`Off TDs`, cfb_sub$Conference, var)
+tapply(cfb_sub$`Off TDs`, cfb_sub$Conference, sd)
+boxplot(cfb_sub$`Off TDs` ~ cfb_sub$Conference,
+        main = "Off TDs by Conference",
+        xlab = "Conference",
+        ylab = "Off TDs",
+        col = c("seagreen", "mediumvioletred", "moccasin"))
+```
+
+SEC teams show the highest average Offensive TDs, while Big Ten teams have the lowest, with ACC falling in between. The greatest variability is seen in the SEC (SD = 14.16), while ACC is the most consistent (SD = 9.69). The boxplots confirm these differences and reveal no outliers.
+
+
+### 2.3 Defensive Yards per Play Allowed
+
+We now compare *Yards/Play Allowed* across the three major conferences (ACC, SEC, Big Ten). This allows us to see whether defensive strength differs by conference.
+
+```{r}
+tapply(cfb_sub$`Yards/Play Allowed`, cfb_sub$Conference, summary)
+tapply(cfb_sub$`Yards/Play Allowed`, cfb_sub$Conference, range)
+tapply(cfb_sub$`Yards/Play Allowed`, cfb_sub$Conference, var)
+tapply(cfb_sub$`Yards/Play Allowed`, cfb_sub$Conference, sd)
+boxplot(cfb_sub$`Yards/Play Allowed` ~ cfb_sub$Conference,
+        main = "Defensive Yards/Play Allowed by Conference",
+        xlab = "Conference",
+        ylab = "Defensive Yards/Play Allowed",
+        col = c("wheat4", "darkgray", "tan1"))
+```
+
+SEC defenses allowed the most yards per play on average, while Big Ten allowed the least, with ACC in between. Variation was highest for Big Ten (SD = 0.67) and lowest for ACC (SD = 0.47).  The high variation in the Big Ten is shown by its large interquartile range. The boxplots show relatively symmetric distributions for each conference, with two mild outliers in the SEC. The Big Ten distribution shifted downward relative to ACC and SEC.
+
+### 2.4 Total Touchdowns Allowed
+
+We now compare *Total TDs Allowed* across the three major conferences (ACC, SEC, Big Ten).
+This allows us to see whether overall defensive success differs by conference.
+
+```{r}
+tapply(cfb_sub$`Total TDs Allowed`, cfb_sub$Conference, summary)
+tapply(cfb_sub$`Total TDs Allowed`, cfb_sub$Conference, range)
+tapply(cfb_sub$`Total TDs Allowed`, cfb_sub$Conference, var)
+tapply(cfb_sub$`Total TDs Allowed`, cfb_sub$Conference, sd)
+boxplot(cfb_sub$`Total TDs Allowed` ~ cfb_sub$Conference,
+        main = "Total TDs Allowed by Conference",
+        xlab = "Conference",
+        ylab = "Total TDs Allowed",
+        col = c("tomato3", "seagreen", "gainsboro"))
+```
+
+ACC defenses allowed the most touchdowns on average, while Big Ten allowed the least, with SEC in between. Variation was highest for Big Ten (SD = 11.08) and lowest for ACC (SD = 6.93). The boxplots show one mild outlier in the SEC. The boxplot shows the Big Ten distribution shifted downward relative to ACC and SEC, with a wider IQR reflecting higher variation.
+
+## Part 3: Conclusions from Descriptive Comparisons
+
+The comparisons across ACC, SEC, and Big Ten reveal clear differences in offensive and defensive profiles.  
+On offense, SEC teams were generally the most productive, with the highest averages in both *Offensive Yards/Play* and *Offensive TDs*. The Big Ten lagged behind in these categories, while the ACC tended to fall in between.  
+On defense, the Big Ten appeared strongest, allowing fewer yards per play and fewer total touchdowns on average, whereas ACC and SEC defenses gave up more.  
+
+One notable pattern is that the ACC was consistently the most stable conference: for all four variables, it had the lowest standard deviation. This suggests that while the ACC may not always have the highest or lowest averages, its teams tended to perform more uniformly compared to the greater variability seen in the SEC and Big Ten.  
+In contrast, the SEC showed the most variability on offense, and the Big Ten showed the most variability on defense. This shows there are wider gaps between the best and worst teams in those conferences.  
+
+Overall, the descriptive summaries suggest the SEC holds an offensive advantage, the Big Ten shows defensive strength, and the ACC demonstrates consistent, moderate performance. These interpretations provide context for the formal hypothesis testing between ACC and SEC that follows in Part 4.
+
+## Part 4: Hypothesis Tests (ACC vs SEC)
+
+We now formally test whether the mean difference in each of the four variables between ACC and SEC is statistically significant using two-sample t-tests assuming unequal variances. This test is appropriate because the population standard deviation is unknown.
+
+First, we need to subset the data to only include the conferences ACC and SEC.
+
+```{r}
+cfb_acc_sec <- subset(cfb_sub, Conference %in% c("ACC", "SEC"))
+```
+
+We can now perform the hypothesis tests. The null hypothesis states that the true mean difference between ACC and SEC equals 0, while the alternative hypothesis states the difference is not equal to 0.
+
+### 4.1 Offensive Yards per Play
+
+```{r}
+t.test(cfb_acc_sec$`Off Yards/Play` ~ cfb_acc_sec$Conference)
+```
+
+The mean *Off Yards/Play* was **5.733** for ACC and **6.139** for SEC. The estimated mean difference (ACC – SEC) was **–0.41**. The 95% confidence interval **(–0.993, 0.180)** includes 0, and the p-value was **0.165**. At the 5% significance level, we fail to reject the null hypothesis. There is no statistical evidence of a difference in offensive yards per play between ACC and SEC.
+
+### 4.2 Offensive Touchdowns
+
+```{r}
+t.test(cfb_acc_sec$`Off TDs` ~ cfb_acc_sec$Conference)
+```
+
+The mean *Off TDs* was **42.071** for ACC and **46.429** for SEC. The estimated mean difference (ACC – SEC) was **-4.358**. The 95% confidence interval **(-13.845, 5.131)** includes 0, and the p-value was **0.352**. At the 5% significance level, we fail to reject the null hypothesis. There is no statistical evidence of a difference in offensive touchdowns between ACC and SEC.
+
+### 4.3 Defensive Yards per Play Allowed
+
+```{r}
+t.test(cfb_acc_sec$`Yards/Play Allowed` ~ cfb_acc_sec$Conference)
+```
+
+The mean *Yards/Play Allowed* was **5.479** for ACC and **5.516** for SEC. The estimated mean difference (ACC – SEC) was **-0.037**. The 95% confidence interval **(-0.432, 0.358)** includes 0, and the p-value was **0.848**. At the 5% significance level, we fail to reject the null hypothesis. There is no statistical evidence of a difference in defensive yards per play allowed between ACC and SEC.
+
+### 4.4 Total Touchdowns Allowed
+
+```{r}
+t.test(cfb_acc_sec$`Total TDs Allowed` ~ cfb_acc_sec$Conference)
+```
+
+The mean *Total TDs Allowed* was **39.429** for ACC and **37.286** for SEC. The estimated mean difference (ACC – SEC) was **2.143**. The 95% confidence interval **(-3.305, 7.591)** includes 0, and the p-value was **0.426**. At the 5% significance level, we fail to reject the null hypothesis. There is no statistical evidence of a difference in total touchdowns allowed between ACC and SEC.
+
+### 4.5 Summary
+
+Across all four variables, none of the observed differences between ACC and SEC were statistically significant at the 5% alpha level. While descriptive summaries suggested SEC may have stronger offenses and ACC slightly better defenses, the hypothesis tests provide no statistical evidence that the conferences differ in these measures.
+
+## Overall Conclusion
+
+In conclusion, the descriptive summaries showed that SEC teams tended to perform best offensively, with higher averages in both offensive yards per play and touchdowns. Big Ten teams stood out defensively, allowing fewer yards per play and fewer total touchdowns on average. The ACC did not consistently lead in offense or defense, but across all four measures it was the most consistent conference, showing the lowest variability.
+
+However, when comparing ACC and SEC directly with two-sample t-tests, none of the observed mean differences were statistically significant at the 5% alpha level. This suggests that while descriptive summaries highlight some apparent trends, there is no strong statistical evidence that ACC and SEC differ in average offensive or defensive performance.
